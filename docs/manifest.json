@@ -1,0 +1,9 @@
+{
+  "name": "DOS2 영어 공부 리더",
+  "short_name": "DOS2 English",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#111318",
+  "theme_color": "#111318",
+  "description": "Divinity: Original Sin 2 개인 플레이 기록 기반 영한 대조 영어 공부 리더"
+}

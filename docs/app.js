@@ -1,0 +1,718 @@
+(() => {
+  const LS_THEME = "dos2_theme";
+  const LS_FONT = "dos2_font_px";
+  const LS_HIDE_KO = "dos2_hide_ko";
+  const LS_SPEED = "dos2_tts_speed";
+  const LS_SAVED = "dos2_saved_lines_v1";
+  const LS_DONE = "dos2_done_cards_v1";
+
+  const state = {
+    meta: null,
+    tab: "recent",
+    search: "",
+    hideKo: localStorage.getItem(LS_HIDE_KO) !== "false", // default true: tap to reveal KO!
+    theme: localStorage.getItem(LS_THEME) || "dark",
+    fontSize: parseInt(localStorage.getItem(LS_FONT) || "16", 10),
+    ttsSpeed: parseFloat(localStorage.getItem(LS_SPEED) || "1.0"),
+    questFilter: "all", // all | active | closed
+    selectedAreaId: null,
+    onlyHitLines: false,
+    areaLimit: 25,
+    cache: {},
+    savedLines: loadJson(LS_SAVED, {}), // key -> {id, speaker, en, ko, source, ts}
+    doneCards: loadJson(LS_DONE, {}), // cardId -> true
+  };
+
+  const els = {
+    main: document.getElementById("appMain"),
+    saveBadge: document.getElementById("saveBadge"),
+    searchInput: document.getElementById("searchInput"),
+    btnClearSearch: document.getElementById("btnClearSearch"),
+    subControls: document.getElementById("subControls"),
+    btnKoToggle: document.getElementById("btnKoToggle"),
+    btnSpeed: document.getElementById("btnSpeed"),
+    btnFontDown: document.getElementById("btnFontDown"),
+    btnFontUp: document.getElementById("btnFontUp"),
+    btnTheme: document.getElementById("btnTheme"),
+    toast: document.getElementById("toast"),
+  };
+
+  function loadJson(key, fallback) {
+    try {
+      return JSON.parse(localStorage.getItem(key) || "null") || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  function showToast(msg) {
+    els.toast.textContent = msg;
+    els.toast.classList.remove("hidden");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => els.toast.classList.add("hidden"), 2000);
+  }
+
+  function esc(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function formatInline(str) {
+    // Convert *italic* safely after escaping HTML
+    return esc(str).replace(/\*([^*]+)\*/g, "<em>$1</em>");
+  }
+
+  function fmtTime(sec) {
+    if (!sec) return "";
+    const h = Math.floor(sec / 3600);
+    const m = Math.floor((sec % 3600) / 60);
+    const s = sec % 60;
+    return `${String(h).padStart(2, "0")}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`;
+  }
+
+  function applyPrefs() {
+    document.documentElement.setAttribute("data-theme", state.theme);
+    document.documentElement.style.setProperty("--font-size", `${state.fontSize}px`);
+    document.body.classList.toggle("hide-ko", state.hideKo);
+    els.btnKoToggle.textContent = state.hideKo ? "한글 숨김" : "한글 표시";
+    els.btnKoToggle.classList.toggle("active", state.hideKo);
+    els.btnTheme.textContent = state.theme === "dark" ? "☀️" : "🌙";
+    els.btnSpeed.textContent = `${state.ttsSpeed.toFixed(1)}x`;
+  }
+
+  // Speech Synthesis (English TTS)
+  function speakEnglish(text, btnEl) {
+    if (!("speechSynthesis" in window)) {
+      showToast("이 브라우저는 음성 읽기를 지원하지 않습니다.");
+      return;
+    }
+    const clean = text.replace(/\*+/g, "").replace(/\[[^\]]+\]/g, "").trim();
+    window.speechSynthesis.cancel();
+    document.querySelectorAll(".mini-btn.speaking").forEach((b) => b.classList.remove("speaking"));
+    const utter = new SpeechSynthesisUtterance(clean);
+    utter.lang = "en-GB";
+    utter.rate = state.ttsSpeed;
+    const voices = window.speechSynthesis.getVoices();
+    const enVoice =
+      voices.find((v) => v.lang === "en-GB") ||
+      voices.find((v) => v.lang.startsWith("en-US")) ||
+      voices.find((v) => v.lang.startsWith("en"));
+    if (enVoice) utter.voice = enVoice;
+    if (btnEl) {
+      btnEl.classList.add("speaking");
+      utter.onend = () => btnEl.classList.remove("speaking");
+      utter.onerror = () => btnEl.classList.remove("speaking");
+    }
+    window.speechSynthesis.speak(utter);
+  }
+
+  async function fetchJson(url) {
+    if (state.cache[url]) return state.cache[url];
+    const res = await fetch(`${url}?v=${Date.now()}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    state.cache[url] = data;
+    return data;
+  }
+
+  function lineKey(en) {
+    let h = 2166136261;
+    for (let i = 0; i < en.length; i++) {
+      h ^= en.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return `L${(h >>> 0).toString(36)}`;
+  }
+
+  function toggleStar(id, speaker, en, ko, source, btnEl) {
+    if (state.savedLines[id]) {
+      delete state.savedLines[id];
+      btnEl.classList.remove("starred");
+      btnEl.textContent = "☆";
+      showToast("단어장에서 제거했습니다.");
+    } else {
+      state.savedLines[id] = { id, speaker, en, ko, source, ts: Date.now() };
+      btnEl.classList.add("starred");
+      btnEl.textContent = "★";
+      showToast("⭐ 단어장에 저장했습니다.");
+    }
+    localStorage.setItem(LS_SAVED, JSON.stringify(state.savedLines));
+    if (state.tab === "saved") renderCurrentTab();
+  }
+
+  function toggleDone(cardId, cardEl, btnEl) {
+    if (state.doneCards[cardId]) {
+      delete state.doneCards[cardId];
+      cardEl.classList.remove("is-done");
+      btnEl.classList.remove("active");
+      btnEl.textContent = "읽음";
+    } else {
+      state.doneCards[cardId] = true;
+      cardEl.classList.add("is-done");
+      btnEl.classList.add("active");
+      btnEl.textContent = "✓ 완료";
+    }
+    localStorage.setItem(LS_DONE, JSON.stringify(state.doneCards));
+  }
+
+  function renderLineHtml({ speaker, en, ko, isChoice = false, depth = 0, isHit = false, source = "" }) {
+    const id = lineKey(en);
+    const starred = !!state.savedLines[id];
+    const indentCls = depth > 0 ? `indent-${Math.min(depth, 3)}` : "";
+    const choiceCls = isChoice ? "is-choice" : "";
+    const hitHtml = isHit ? `<span class="hit-badge" title="세이브에서 트리거된 분기">★</span>` : "";
+
+    return `
+      <div class="line-item ${choiceCls} ${indentCls}" data-line-id="${id}">
+        <div class="line-top">
+          <span class="speaker">${esc(speaker)}${hitHtml}</span>
+          <div class="line-btns">
+            <button class="mini-btn btn-tts" data-en="${esc(en)}" title="영어 발음 듣기">🔊</button>
+            <button class="mini-btn btn-star ${starred ? "starred" : ""}"
+              data-id="${id}" data-speaker="${esc(speaker)}" data-en="${esc(en)}"
+              data-ko="${esc(ko)}" data-source="${esc(source)}" title="단어장 저장">${starred ? "★" : "☆"}</button>
+          </div>
+        </div>
+        <div class="en-text">${formatInline(en)}</div>
+        ${ko ? `<div class="ko-text">${formatInline(ko)}</div><div class="ko-hint">터치하면 한글 번역 보기</div>` : ""}
+      </div>
+    `;
+  }
+
+  function renderCard({ cardId, title, meta, bodyHtml, openByDefault = true }) {
+    const done = !!state.doneCards[cardId];
+    return `
+      <section class="card ${done ? "is-done" : ""}" data-card-id="${esc(cardId)}">
+        <div class="card-header">
+          <div class="card-title-wrap">
+            <h2 class="card-title">${esc(title)}</h2>
+            ${meta ? `<div class="card-meta">${esc(meta)}</div>` : ""}
+          </div>
+          <div class="card-tools">
+            <button class="done-btn ${done ? "active" : ""}" data-done-id="${esc(cardId)}">${done ? "✓ 완료" : "읽음"}</button>
+          </div>
+        </div>
+        <div class="card-body ${openByDefault ? "" : "hidden"}">
+          ${bodyHtml}
+        </div>
+      </section>
+    `;
+  }
+
+  function matchesQuery(q, ...fields) {
+    if (!q) return true;
+    const low = q.toLowerCase();
+    return fields.some((f) => String(f || "").toLowerCase().includes(low));
+  }
+
+  // ---------------- TAB RENDERERS ----------------
+
+  async function renderRecent() {
+    els.subControls.classList.add("hidden");
+    const data = await fetchJson("data/recent.json");
+    const q = state.search.trim();
+    let html = `
+      <div class="summary-banner">
+        <strong>최근 대화 ${data.length}건</strong> (최신순) · 문장을 터치하면 한글 번역이 열리고, <strong>🔊</strong> 버튼으로 영어 발음을 들을 수 있습니다.
+      </div>
+    `;
+    let count = 0;
+    data.forEach((dl, idx) => {
+      const sp = dl.speaker_ko && dl.speaker_ko !== dl.speaker_en ? `${dl.speaker_en} (${dl.speaker_ko})` : dl.speaker_en;
+      const lvl = dl.level_ko ? `${dl.level_en} (${dl.level_ko})` : dl.level_en;
+      const lines = (dl.lines || []).filter((ln) =>
+        matchesQuery(q, sp, lvl, ln.speaker_en, ln.speaker_ko, ln.en, ln.ko)
+      );
+      if (!lines.length) return;
+      count++;
+      const bodyHtml = lines
+        .map((ln) => {
+          const lsp = ln.speaker_ko && ln.speaker_ko !== ln.speaker_en ? `${ln.speaker_en} (${ln.speaker_ko})` : ln.speaker_en;
+          return renderLineHtml({
+            speaker: lsp + (ln.is_player ? " (Player)" : ""),
+            en: ln.en,
+            ko: ln.ko,
+            isChoice: ln.is_player,
+            source: `최근 대화: ${sp}`,
+          });
+        })
+        .join("");
+      html += renderCard({
+        cardId: `recent_${dl.dialog_id}_${dl.timestamp}`,
+        title: `${sp}`,
+        meta: `${lvl} · ${fmtTime(dl.timestamp)} · ${lines.length}줄`,
+        bodyHtml,
+        openByDefault: idx < 5 || !!q,
+      });
+    });
+    if (!count) html += `<div class="empty-box">검색 결과가 없습니다.</div>`;
+    els.main.innerHTML = html;
+  }
+
+  async function renderChanges() {
+    els.subControls.classList.add("hidden");
+    const ch = await fetchJson("data/changes.json");
+    const q = state.search.trim();
+    const nRec = (ch.recent_dialogs || []).length;
+    const nQ = (ch.quest_updates || []).reduce((acc, x) => acc + (x.added || []).length, 0);
+    const nDlg = (ch.triggered_dialogs || []).length;
+
+    let html = `
+      <div class="summary-banner">
+        <strong>최근 업데이트 변경분</strong><br/>
+        기준 세이브: <strong>${esc(ch.save_name || state.meta.save_name)}</strong>
+        ${ch.prev_save_name ? ` (직전: ${esc(ch.prev_save_name)})` : ""}<br/>
+        신규 대화 로그 <strong>${nRec}건</strong> · 퀘스트 업데이트 <strong>${nQ}건</strong> · 신규 매칭 대화 <strong>${nDlg}개</strong>
+      </div>
+    `;
+
+    if (!nRec && !nQ && !nDlg) {
+      html += `<div class="empty-box">직전 동기화 대비 새로 추가된 항목이 없습니다.<br/>게임을 더 진행한 뒤 <code>update_save_progress.py</code>를 실행해 주세요.</div>`;
+      els.main.innerHTML = html;
+      return;
+    }
+
+    if (nRec) {
+      ch.recent_dialogs.forEach((dl) => {
+        const sp = dl.speaker_ko && dl.speaker_ko !== dl.speaker_en ? `${dl.speaker_en} (${dl.speaker_ko})` : dl.speaker_en;
+        const lines = (dl.lines || []).filter((ln) => matchesQuery(q, sp, ln.speaker_en, ln.en, ln.ko));
+        if (!lines.length) return;
+        const bodyHtml = lines
+          .map((ln) => {
+            const lsp = ln.speaker_ko && ln.speaker_ko !== ln.speaker_en ? `${ln.speaker_en} (${ln.speaker_ko})` : ln.speaker_en;
+            return renderLineHtml({ speaker: lsp, en: ln.en, ko: ln.ko, isChoice: ln.is_player, source: `신규 대화: ${sp}` });
+          })
+          .join("");
+        html += renderCard({
+          cardId: `chg_rec_${dl.dialog_id}_${dl.timestamp}`,
+          title: `💬 [신규 대화] ${sp}`,
+          meta: `${fmtTime(dl.timestamp)} · ${lines.length}줄`,
+          bodyHtml,
+          openByDefault: true,
+        });
+      });
+    }
+
+    if (nQ) {
+      ch.quest_updates.forEach((qu) => {
+        const t = qu.title_ko && qu.title_ko !== qu.title_en ? `${qu.title_en} (${qu.title_ko})` : qu.title_en;
+        const added = (qu.added || []).filter((st) => matchesQuery(q, t, st.en, st.ko));
+        if (!added.length) return;
+        const bodyHtml = added
+          .map((st) => renderLineHtml({ speaker: fmtTime(st.timestamp), en: st.en, ko: st.ko, source: `퀘스트: ${t}` }))
+          .join("");
+        html += renderCard({
+          cardId: `chg_q_${qu.quest_id}`,
+          title: `📜 [신규 퀘스트] ${t}`,
+          meta: `${added.length}개 저널 업데이트`,
+          bodyHtml,
+          openByDefault: true,
+        });
+      });
+    }
+
+    if (nDlg) {
+      ch.triggered_dialogs.forEach((d) => {
+        const entries = (d.entries || []).filter((e) => matchesQuery(q, d.title, d.stem, e.s, e.en, e.ko));
+        if (!entries.length) return;
+        const bodyHtml = entries
+          .map((e) =>
+            renderLineHtml({
+              speaker: e.c ? "Player (선택지)" : e.s,
+              en: e.en,
+              ko: e.ko,
+              isChoice: !!e.c,
+              depth: e.d,
+              isHit: !!e.h,
+              source: `신규 대본: ${d.title}`,
+            })
+          )
+          .join("");
+        html += renderCard({
+          cardId: `chg_dlg_${d.stem}`,
+          title: `🗺️ [신규 대본] ${d.title}`,
+          meta: `${d.stem} · ${entries.length}줄`,
+          bodyHtml,
+          openByDefault: false,
+        });
+      });
+    }
+
+    els.main.innerHTML = html;
+  }
+
+  async function renderQuests() {
+    els.subControls.classList.remove("hidden");
+    els.subControls.innerHTML = `
+      <button class="chip ${state.questFilter === "all" ? "active" : ""}" data-qf="all">전체</button>
+      <button class="chip ${state.questFilter === "active" ? "active" : ""}" data-qf="active">🔵 진행 중</button>
+      <button class="chip ${state.questFilter === "closed" ? "active" : ""}" data-qf="closed">✅ 완료</button>
+    `;
+    els.subControls.querySelectorAll("[data-qf]").forEach((btn) => {
+      btn.onclick = () => {
+        state.questFilter = btn.dataset.qf;
+        renderQuests();
+      };
+    });
+
+    const quests = await fetchJson("data/quests.json");
+    const q = state.search.trim();
+    const filtered = quests.filter((item) => {
+      if (state.questFilter === "active" && item.closed) return false;
+      if (state.questFilter === "closed" && !item.closed) return false;
+      return true;
+    });
+
+    let html = `<div class="summary-banner"><strong>내 퀘스트 저널 (${filtered.length}개)</strong> · 프롤로그부터 시간순 정렬</div>`;
+    let count = 0;
+    filtered.forEach((item) => {
+      const title = item.title_ko && item.title_ko !== item.title_en ? `${item.title_en} (${item.title_ko})` : item.title_en;
+      const entries = (item.entries || []).filter((e) => matchesQuery(q, title, item.category_en, item.category_ko, e.en, e.ko));
+      if (!entries.length) return;
+      count++;
+      const status = item.closed ? "✅ 완료" : "🔵 진행 중";
+      const cat = item.category_ko || item.category_en;
+      const bodyHtml = entries
+        .map((e) => renderLineHtml({ speaker: fmtTime(e.timestamp), en: e.en, ko: e.ko, source: `퀘스트: ${title}` }))
+        .join("");
+      html += renderCard({
+        cardId: `quest_${item.quest_id}`,
+        title,
+        meta: `${status} · ${cat} · ${entries.length}개 기록`,
+        bodyHtml,
+        openByDefault: !item.closed || !!q,
+      });
+    });
+    if (!count) html += `<div class="empty-box">조건에 맞는 퀘스트가 없습니다.</div>`;
+    els.main.innerHTML = html;
+  }
+
+  async function renderAreas() {
+    const areas = state.meta.areas || [];
+    if (!state.selectedAreaId) {
+      els.subControls.classList.add("hidden");
+      let html = `
+        <div class="summary-banner">
+          <strong>실제 플레이 기록 매칭 지역 대사</strong> (${state.meta.counts.triggered_dialogs}개 대화)<br/>
+          지역을 선택하면 해당 지역의 영한 대조 대본을 불러옵니다.
+        </div>
+        <div class="area-list">
+      `;
+      areas.forEach((a) => {
+        html += `
+          <div class="area-card" data-area-id="${esc(a.id)}">
+            <div>
+              <div class="area-name">${esc(a.title)}</div>
+              <div class="area-stat">대화 ${a.dialogs}개 · 총 ${a.lines.toLocaleString()}줄 (★ 매칭 분기 ${a.hit_lines}줄)</div>
+            </div>
+            <span>›</span>
+          </div>
+        `;
+      });
+      html += `</div>`;
+      els.main.innerHTML = html;
+      els.main.querySelectorAll(".area-card").forEach((el) => {
+        el.onclick = () => {
+          state.selectedAreaId = el.dataset.areaId;
+          state.areaLimit = 25;
+          renderAreas();
+          window.scrollTo({ top: 0, behavior: "instant" });
+        };
+      });
+      return;
+    }
+
+    const areaMeta = areas.find((a) => a.id === state.selectedAreaId) || areas[0];
+    els.subControls.classList.remove("hidden");
+    els.subControls.innerHTML = `
+      <button class="chip" id="btnBackAreas">← 지역 목록</button>
+      <select class="select-box" id="areaSelect">
+        ${areas.map((a) => `<option value="${esc(a.id)}" ${a.id === areaMeta.id ? "selected" : ""}>${esc(a.title)} (${a.dialogs})</option>`).join("")}
+      </select>
+      <button class="chip ${state.onlyHitLines ? "active" : ""}" id="btnOnlyHit">★ 트리거 대사만</button>
+    `;
+    document.getElementById("btnBackAreas").onclick = () => {
+      state.selectedAreaId = null;
+      renderAreas();
+    };
+    document.getElementById("areaSelect").onchange = (e) => {
+      state.selectedAreaId = e.target.value;
+      state.areaLimit = 25;
+      renderAreas();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+    document.getElementById("btnOnlyHit").onclick = () => {
+      state.onlyHitLines = !state.onlyHitLines;
+      renderAreas();
+    };
+
+    els.main.innerHTML = `<div class="loading-box">${esc(areaMeta.title)} 대사를 불러오는 중...</div>`;
+    const areaData = await fetchJson(areaMeta.file);
+    const q = state.search.trim();
+
+    const matchedDlgs = [];
+    for (const d of areaData.dialogs) {
+      let entries = d.entries;
+      if (state.onlyHitLines) {
+        entries = entries.filter((e) => e.h);
+      }
+      if (q) {
+        const titleHit = matchesQuery(q, d.title, d.stem);
+        if (!titleHit) {
+          entries = entries.filter((e) => matchesQuery(q, e.s, e.en, e.ko));
+        }
+      }
+      if (entries.length) matchedDlgs.push({ ...d, entries });
+    }
+
+    let html = `
+      <div class="summary-banner">
+        <strong>${esc(areaMeta.title)}</strong> · 표시 중인 대화 <strong>${matchedDlgs.length}개</strong>
+        ${state.onlyHitLines ? " (★ 세이브 트리거 대사만 필터링)" : ""}
+      </div>
+    `;
+
+    const slice = matchedDlgs.slice(0, state.areaLimit);
+    slice.forEach((d, idx) => {
+      const bodyHtml = d.entries
+        .map((e) =>
+          renderLineHtml({
+            speaker: e.c ? "Player (선택지)" : e.s,
+            en: e.en,
+            ko: e.ko,
+            isChoice: !!e.c,
+            depth: e.d,
+            isHit: !!e.h,
+            source: `${areaMeta.title} · ${d.title}`,
+          })
+        )
+        .join("");
+      html += renderCard({
+        cardId: `area_${d.stem}`,
+        title: d.title,
+        meta: `${d.stem} · ${d.entries.length}줄 · 매칭 플래그 ${d.flags.length}개`,
+        bodyHtml,
+        openByDefault: idx < 2 || !!q || state.onlyHitLines,
+      });
+    });
+
+    if (matchedDlgs.length > state.areaLimit) {
+      html += `<button class="load-more-btn" id="btnLoadMore">더 보기 (${matchedDlgs.length - state.areaLimit}개 남음)</button>`;
+    }
+    if (!matchedDlgs.length) {
+      html += `<div class="empty-box">조건에 맞는 대사가 없습니다.</div>`;
+    }
+
+    els.main.innerHTML = html;
+    const moreBtn = document.getElementById("btnLoadMore");
+    if (moreBtn) {
+      moreBtn.onclick = () => {
+        state.areaLimit += 30;
+        renderAreas();
+      };
+    }
+  }
+
+  async function renderCutscenes() {
+    els.subControls.classList.add("hidden");
+    const list = await fetchJson("data/cutscenes.json");
+    const q = state.search.trim();
+    let html = `<div class="summary-banner"><strong>시나리오 컷신 & 오리진 인트로</strong> (${list.length}편, Act 2까지)</div>`;
+    let count = 0;
+    list.forEach((cs, idx) => {
+      const lines = (cs.lines || []).filter((ln) => matchesQuery(q, cs.title, ln.en, ln.ko));
+      if (!lines.length) return;
+      count++;
+      const bodyHtml = lines
+        .map((ln) => renderLineHtml({ speaker: `#${ln.num}`, en: ln.en, ko: ln.ko, source: `컷신: ${cs.title}` }))
+        .join("");
+      html += renderCard({
+        cardId: `cs_${idx}`,
+        title: cs.title,
+        meta: `${lines.length}줄`,
+        bodyHtml,
+        openByDefault: idx < 2 || !!q,
+      });
+    });
+    if (!count) html += `<div class="empty-box">검색 결과가 없습니다.</div>`;
+    els.main.innerHTML = html;
+  }
+
+  async function renderSaved() {
+    const items = Object.values(state.savedLines).sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    els.subControls.classList.remove("hidden");
+    els.subControls.innerHTML = `
+      <button class="chip active" id="btnCopySaved">📋 텍스트 복사</button>
+      <button class="chip" id="btnExportCsv">⬇️ Anki CSV 다운로드</button>
+    `;
+    document.getElementById("btnCopySaved").onclick = async () => {
+      if (!items.length) return showToast("저장된 문장이 없습니다.");
+      const txt = items.map((x) => `${x.en}\n→ ${x.ko}\n(${x.source})`).join("\n\n");
+      try {
+        await navigator.clipboard.writeText(txt);
+        showToast(`${items.length}개 문장을 클립보드에 복사했습니다.`);
+      } catch {
+        showToast("복사에 실패했습니다.");
+      }
+    };
+    document.getElementById("btnExportCsv").onclick = () => {
+      if (!items.length) return showToast("저장된 문장이 없습니다.");
+      const csvEsc = (s) => `"${String(s || "").replace(/"/g, '""')}"`;
+      const rows = ["English,Korean,Speaker,Source", ...items.map((x) => [x.en, x.ko, x.speaker, x.source].map(csvEsc).join(","))];
+      const blob = new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "dos2_english_vocab.csv";
+      a.click();
+      showToast("Anki용 CSV를 다운로드했습니다.");
+    };
+
+    const q = state.search.trim();
+    const filtered = items.filter((x) => matchesQuery(q, x.speaker, x.en, x.ko, x.source));
+    let html = `<div class="summary-banner"><strong>⭐ 내 단어장 / 즐겨찾기 (${filtered.length}개)</strong> · 이 기기 브라우저에 자동 저장됩니다.</div>`;
+    if (!filtered.length) {
+      html += `<div class="empty-box">아직 저장한 문장이 없습니다.<br/>공부하고 싶은 영어 문장의 <strong>☆</strong> 버튼을 눌러 모아보세요!</div>`;
+    } else {
+      const bodyHtml = filtered
+        .map((x) => renderLineHtml({ speaker: `${x.speaker} · ${x.source}`, en: x.en, ko: x.ko, source: x.source }))
+        .join("");
+      html += `<section class="card"><div class="card-body">${bodyHtml}</div></section>`;
+    }
+    els.main.innerHTML = html;
+  }
+
+  async function renderCurrentTab() {
+    try {
+      if (state.tab === "recent") await renderRecent();
+      else if (state.tab === "changes") await renderChanges();
+      else if (state.tab === "quests") await renderQuests();
+      else if (state.tab === "areas") await renderAreas();
+      else if (state.tab === "cutscenes") await renderCutscenes();
+      else if (state.tab === "saved") await renderSaved();
+    } catch (err) {
+      els.main.innerHTML = `<div class="empty-box">데이터를 불러오지 못했습니다: ${esc(err.message)}</div>`;
+    }
+  }
+
+  // Event Delegation on Main Content
+  els.main.addEventListener("click", (e) => {
+    const ttsBtn = e.target.closest(".btn-tts");
+    if (ttsBtn) {
+      e.stopPropagation();
+      speakEnglish(ttsBtn.dataset.en, ttsBtn);
+      return;
+    }
+
+    const starBtn = e.target.closest(".btn-star");
+    if (starBtn) {
+      e.stopPropagation();
+      toggleStar(
+        starBtn.dataset.id,
+        starBtn.dataset.speaker,
+        starBtn.dataset.en,
+        starBtn.dataset.ko,
+        starBtn.dataset.source,
+        starBtn
+      );
+      return;
+    }
+
+    const doneBtn = e.target.closest(".done-btn");
+    if (doneBtn) {
+      e.stopPropagation();
+      const card = doneBtn.closest(".card");
+      toggleDone(doneBtn.dataset.doneId, card, doneBtn);
+      return;
+    }
+
+    const header = e.target.closest(".card-header");
+    if (header) {
+      const body = header.nextElementSibling;
+      if (body) body.classList.toggle("hidden");
+      return;
+    }
+
+    const line = e.target.closest(".line-item");
+    if (line && state.hideKo) {
+      line.classList.toggle("revealed");
+    }
+  });
+
+  // Topbar controls
+  els.btnKoToggle.onclick = () => {
+    state.hideKo = !state.hideKo;
+    localStorage.setItem(LS_HIDE_KO, String(state.hideKo));
+    document.querySelectorAll(".line-item.revealed").forEach((el) => el.classList.remove("revealed"));
+    applyPrefs();
+  };
+
+  els.btnSpeed.onclick = () => {
+    const speeds = [0.8, 0.9, 1.0, 1.15];
+    const next = speeds[(speeds.indexOf(state.ttsSpeed) + 1) % speeds.length];
+    state.ttsSpeed = next;
+    localStorage.setItem(LS_SPEED, String(next));
+    applyPrefs();
+    showToast(`영어 읽기 속도: ${next.toFixed(2).replace(/\.00$/, ".0")}x`);
+  };
+
+  els.btnFontDown.onclick = () => {
+    state.fontSize = Math.max(13, state.fontSize - 1);
+    localStorage.setItem(LS_FONT, String(state.fontSize));
+    applyPrefs();
+  };
+
+  els.btnFontUp.onclick = () => {
+    state.fontSize = Math.min(22, state.fontSize + 1);
+    localStorage.setItem(LS_FONT, String(state.fontSize));
+    applyPrefs();
+  };
+
+  els.btnTheme.onclick = () => {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    localStorage.setItem(LS_THEME, state.theme);
+    applyPrefs();
+  };
+
+  let searchTimer = null;
+  els.searchInput.addEventListener("input", () => {
+    state.search = els.searchInput.value;
+    els.btnClearSearch.classList.toggle("hidden", !state.search);
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => renderCurrentTab(), 160);
+  });
+
+  els.btnClearSearch.onclick = () => {
+    els.searchInput.value = "";
+    state.search = "";
+    els.btnClearSearch.classList.add("hidden");
+    renderCurrentTab();
+  };
+
+  // Bottom navigation
+  document.querySelectorAll(".nav-btn").forEach((btn) => {
+    btn.onclick = () => {
+      document.querySelectorAll(".nav-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      state.tab = btn.dataset.tab;
+      renderCurrentTab();
+      window.scrollTo({ top: 0, behavior: "instant" });
+    };
+  });
+
+  // Boot
+  async function init() {
+    applyPrefs();
+    try {
+      state.meta = await fetchJson("data/meta.json");
+      els.saveBadge.textContent = `${state.meta.save_name} · ${state.meta.playtime_str || state.meta.synced_at}`;
+      await renderCurrentTab();
+    } catch (err) {
+      els.main.innerHTML = `<div class="empty-box">초기화 오류: ${esc(err.message)}</div>`;
+    }
+  }
+
+  init();
+})();

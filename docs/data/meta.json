@@ -1,0 +1,116 @@
+{
+  "save_name": "Driftwood - 32h29m.lsv",
+  "save_mtime": "2026-12-11 23:31:31",
+  "synced_at": "2026-12-12 21:16:54",
+  "playtime_str": "34h 05m 24s",
+  "visited_levels": [
+    "fj_fortjoy_main",
+    "lv_deck-1_a",
+    "lv_deck-2_a",
+    "lv_hoe_main",
+    "lv_topdeck_a",
+    "rc_main",
+    "sys_character_creation_a",
+    "sys_gm_waitingspot_a",
+    "tut_tutorial_a"
+  ],
+  "counts": {
+    "recent_dialogs": 25,
+    "quests": 46,
+    "triggered_dialogs": 460,
+    "triggered_lines": 29524,
+    "new_recent": 7,
+    "new_quests": 4,
+    "new_dialogs": 19
+  },
+  "areas": [
+    {
+      "id": "01_Act_0_The_Merryweather",
+      "title": "Act 0: 프롤로그 — 메리웨더 호 (The Merryweather)",
+      "dialogs": 22,
+      "lines": 973,
+      "hit_lines": 88,
+      "file": "data/areas/01_Act_0_The_Merryweather.json"
+    },
+    {
+      "id": "02_Act_1_Fort_Joy_Hollow_Marshes",
+      "title": "Act 1: 포트 조이 & 공허의 습지 (Fort Joy & Hollow Marshes)",
+      "dialogs": 213,
+      "lines": 11922,
+      "hit_lines": 1330,
+      "file": "data/areas/02_Act_1_Fort_Joy_Hollow_Marshes.json"
+    },
+    {
+      "id": "03_Act_1_2_Lady_Vengeance",
+      "title": "Act 1→2: 레이디 벤전스 (Lady Vengeance)",
+      "dialogs": 6,
+      "lines": 382,
+      "hit_lines": 28,
+      "file": "data/areas/03_Act_1_2_Lady_Vengeance.json"
+    },
+    {
+      "id": "04_Companions_Sir_Lora_General",
+      "title": "동료 대화 및 공통 대사 (Companions, Sir Lora, General)",
+      "dialogs": 32,
+      "lines": 5130,
+      "hit_lines": 330,
+      "file": "data/areas/04_Companions_Sir_Lora_General.json"
+    },
+    {
+      "id": "05_Driftwood",
+      "title": "Act 2: 드리프트우드 마을 (Driftwood)",
+      "dialogs": 94,
+      "lines": 6114,
+      "hit_lines": 430,
+      "file": "data/areas/05_Driftwood.json"
+    },
+    {
+      "id": "06_Act_2_Driftwood_Fields",
+      "title": "Act 2: 드리프트우드 들판 (Driftwood Fields)",
+      "dialogs": 11,
+      "lines": 533,
+      "hit_lines": 36,
+      "file": "data/areas/06_Act_2_Driftwood_Fields.json"
+    },
+    {
+      "id": "07_Act_2_Wrecker_Hills_Cave",
+      "title": "Act 2: 난파선 언덕 & 동굴 (Wrecker Hills & Cave)",
+      "dialogs": 8,
+      "lines": 198,
+      "hit_lines": 16,
+      "file": "data/areas/07_Act_2_Wrecker_Hills_Cave.json"
+    },
+    {
+      "id": "08_Act_2_Stonegarden_Graveyard",
+      "title": "Act 2: 스톤가든 묘지 (Stonegarden Graveyard)",
+      "dialogs": 11,
+      "lines": 780,
+      "hit_lines": 64,
+      "file": "data/areas/08_Act_2_Stonegarden_Graveyard.json"
+    },
+    {
+      "id": "09_Act_2_Farmlands_Sawmill",
+      "title": "Act 2: 농장 & 제재소 (Farmlands & Sawmill)",
+      "dialogs": 29,
+      "lines": 1819,
+      "hit_lines": 68,
+      "file": "data/areas/09_Act_2_Farmlands_Sawmill.json"
+    },
+    {
+      "id": "10_Act_2_Blackpits_Oilfield",
+      "title": "Act 2: 블랙핏 유전 (Blackpits / Oilfield)",
+      "dialogs": 9,
+      "lines": 274,
+      "hit_lines": 17,
+      "file": "data/areas/10_Act_2_Blackpits_Oilfield.json"
+    },
+    {
+      "id": "11_Act_2_Dunes_Blood_Forest_Bloodmoon_Island",
+      "title": "Act 2: 사구 & 블러드문 섬 (Dunes, Blood Forest, Bloodmoon Island)",
+      "dialogs": 25,
+      "lines": 1399,
+      "hit_lines": 89,
+      "file": "data/areas/11_Act_2_Dunes_Blood_Forest_Bloodmoon_Island.json"
+    }
+  ]
+}
