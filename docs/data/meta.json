@@ -1,8 +1,8 @@
 {
-  "save_name": "Driftwood - 32h29m.lsv",
-  "save_mtime": "2026-12-11 23:31:31",
-  "synced_at": "2026-12-12 21:16:54",
-  "playtime_str": "34h 05m 24s",
+  "save_name": "QuickSave_13.lsv",
+  "save_mtime": "2026-12-13 21:53:20",
+  "synced_at": "2026-12-13 21:53:37",
+  "playtime_str": "34h 50m 39s",
   "visited_levels": [
     "fj_fortjoy_main",
     "lv_deck-1_a",
@@ -16,12 +16,12 @@
   ],
   "counts": {
     "recent_dialogs": 25,
-    "quests": 46,
-    "triggered_dialogs": 460,
-    "triggered_lines": 29524,
-    "new_recent": 7,
+    "quests": 49,
+    "triggered_dialogs": 473,
+    "triggered_lines": 30423,
+    "new_recent": 25,
     "new_quests": 4,
-    "new_dialogs": 19
+    "new_dialogs": 13
   },
   "areas": [
     {
@@ -59,9 +59,9 @@
     {
       "id": "05_Driftwood",
       "title": "Act 2: 드리프트우드 마을 (Driftwood)",
-      "dialogs": 94,
-      "lines": 6114,
-      "hit_lines": 430,
+      "dialogs": 107,
+      "lines": 7013,
+      "hit_lines": 565,
       "file": "data/areas/05_Driftwood.json"
     },
     {
