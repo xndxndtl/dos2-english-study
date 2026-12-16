@@ -1,8 +1,8 @@
 {
-  "save_name": "QuickSave_14.lsv",
-  "save_mtime": "2026-12-16 11:13:07",
-  "synced_at": "2026-12-16 11:13:31",
-  "playtime_str": "39h 41m 56s",
+  "save_name": "Driftwood Arena - 41h01m.lsv",
+  "save_mtime": "2026-12-17 03:10:57",
+  "synced_at": "2026-12-17 03:11:33",
+  "playtime_str": "42h 37m 26s",
   "visited_levels": [
     "fj_fortjoy_main",
     "lv_deck-1_a",
@@ -16,12 +16,12 @@
   ],
   "counts": {
     "recent_dialogs": 25,
-    "quests": 56,
-    "triggered_dialogs": 497,
-    "triggered_lines": 31241,
-    "new_recent": 25,
-    "new_quests": 16,
-    "new_dialogs": 16
+    "quests": 57,
+    "triggered_dialogs": 506,
+    "triggered_lines": 31586,
+    "new_recent": 17,
+    "new_quests": 10,
+    "new_dialogs": 9
   },
   "areas": [
     {
@@ -59,9 +59,9 @@
     {
       "id": "05_Driftwood",
       "title": "Act 2: 드리프트우드 마을 (Driftwood)",
-      "dialogs": 116,
-      "lines": 7346,
-      "hit_lines": 697,
+      "dialogs": 117,
+      "lines": 7405,
+      "hit_lines": 709,
       "file": "data/areas/05_Driftwood.json"
     },
     {
@@ -75,9 +75,9 @@
     {
       "id": "07_Act_2_Wrecker_Hills_Cave",
       "title": "Act 2: 난파선 언덕 & 동굴 (Wrecker Hills & Cave)",
-      "dialogs": 23,
-      "lines": 683,
-      "hit_lines": 70,
+      "dialogs": 31,
+      "lines": 969,
+      "hit_lines": 118,
       "file": "data/areas/07_Act_2_Wrecker_Hills_Cave.json"
     },
     {
