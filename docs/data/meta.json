@@ -1,8 +1,8 @@
 {
-  "save_name": "QuickSave_4.lsv",
-  "save_mtime": "2026-12-20 02:23:03",
-  "synced_at": "2026-12-21 22:56:42",
-  "playtime_str": "46h 10m 45s",
+  "save_name": "Stonegarden - 46h39m.lsv",
+  "save_mtime": "2026-12-26 00:16:23",
+  "synced_at": "2026-12-26 00:16:48",
+  "playtime_str": "48h 15m 53s",
   "visited_levels": [
     "fj_fortjoy_main",
     "lv_deck-1_a",
@@ -16,12 +16,12 @@
   ],
   "counts": {
     "recent_dialogs": 25,
-    "quests": 62,
-    "triggered_dialogs": 574,
-    "triggered_lines": 34075,
+    "quests": 70,
+    "triggered_dialogs": 602,
+    "triggered_lines": 35123,
     "new_recent": 25,
-    "new_quests": 29,
-    "new_dialogs": 68
+    "new_quests": 25,
+    "new_dialogs": 28
   },
   "areas": [
     {
@@ -35,9 +35,9 @@
     {
       "id": "02_Act_1_Fort_Joy_Hollow_Marshes",
       "title": "Act 1: 포트 조이 & 공허의 습지 (Fort Joy & Hollow Marshes)",
-      "dialogs": 214,
-      "lines": 11963,
-      "hit_lines": 1331,
+      "dialogs": 215,
+      "lines": 12009,
+      "hit_lines": 1333,
       "file": "data/areas/02_Act_1_Fort_Joy_Hollow_Marshes.json"
     },
     {
@@ -53,7 +53,7 @@
       "title": "동료 대화 및 공통 대사 (Companions, Sir Lora, General)",
       "dialogs": 32,
       "lines": 5130,
-      "hit_lines": 330,
+      "hit_lines": 331,
       "file": "data/areas/04_Companions_Sir_Lora_General.json"
     },
     {
@@ -61,15 +61,15 @@
       "title": "Act 2: 드리프트우드 마을 (Driftwood)",
       "dialogs": 146,
       "lines": 8779,
-      "hit_lines": 1042,
+      "hit_lines": 1043,
       "file": "data/areas/05_Driftwood.json"
     },
     {
       "id": "06_Act_2_Driftwood_Fields",
       "title": "Act 2: 드리프트우드 들판 (Driftwood Fields)",
-      "dialogs": 12,
-      "lines": 537,
-      "hit_lines": 52,
+      "dialogs": 16,
+      "lines": 792,
+      "hit_lines": 72,
       "file": "data/areas/06_Act_2_Driftwood_Fields.json"
     },
     {
@@ -83,33 +83,33 @@
     {
       "id": "08_Act_2_Stonegarden_Graveyard",
       "title": "Act 2: 스톤가든 묘지 (Stonegarden Graveyard)",
-      "dialogs": 20,
-      "lines": 1103,
-      "hit_lines": 78,
+      "dialogs": 33,
+      "lines": 1404,
+      "hit_lines": 140,
       "file": "data/areas/08_Act_2_Stonegarden_Graveyard.json"
     },
     {
       "id": "09_Act_2_Farmlands_Sawmill",
       "title": "Act 2: 농장 & 제재소 (Farmlands & Sawmill)",
-      "dialogs": 42,
-      "lines": 2063,
-      "hit_lines": 90,
+      "dialogs": 43,
+      "lines": 2208,
+      "hit_lines": 91,
       "file": "data/areas/09_Act_2_Farmlands_Sawmill.json"
     },
     {
       "id": "10_Act_2_Blackpits_Oilfield",
       "title": "Act 2: 블랙핏 유전 (Blackpits / Oilfield)",
-      "dialogs": 14,
-      "lines": 490,
-      "hit_lines": 26,
+      "dialogs": 15,
+      "lines": 578,
+      "hit_lines": 28,
       "file": "data/areas/10_Act_2_Blackpits_Oilfield.json"
     },
     {
       "id": "11_Act_2_Dunes_Blood_Forest_Bloodmoon_Island",
       "title": "Act 2: 사구 & 블러드문 섬 (Dunes, Blood Forest, Bloodmoon Island)",
-      "dialogs": 31,
-      "lines": 1617,
-      "hit_lines": 98,
+      "dialogs": 39,
+      "lines": 1830,
+      "hit_lines": 161,
       "file": "data/areas/11_Act_2_Dunes_Blood_Forest_Bloodmoon_Island.json"
     }
   ]
