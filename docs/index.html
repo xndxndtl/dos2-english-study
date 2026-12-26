@@ -20,6 +20,7 @@
         <span id="saveBadge" class="save-badge">불러오는 중...</span>
       </div>
       <div class="topbar-actions">
+        <button id="btnEnToggle" class="pill-btn" title="영어 숨기고 듣기 연습">영어 표시</button>
         <button id="btnKoToggle" class="pill-btn" title="한글 번역 전체 숨기기/보이기">한글 숨김</button>
         <button id="btnSpeed" class="icon-btn" title="영어 음성 속도">1.0x</button>
         <button id="btnFontDown" class="icon-btn" title="글자 작게">A-</button>
@@ -39,6 +40,18 @@
   <main id="appMain" class="main-content">
     <div class="loading-box">데이터를 불러오는 중입니다...</div>
   </main>
+
+  <div id="player" class="player hidden" role="group" aria-label="연속 재생">
+    <div id="playerInfo" class="player-info"></div>
+    <div class="player-btns">
+      <button id="btnPlayPrev" class="icon-btn" aria-label="이전 줄">⏮</button>
+      <button id="btnPlayToggle" class="icon-btn" aria-label="일시정지">⏸</button>
+      <button id="btnPlayNext" class="icon-btn" aria-label="다음 줄">⏭</button>
+      <button id="btnPlayRepeat" class="pill-btn" title="한 줄 반복 횟수">1회</button>
+      <button id="btnPlayGap" class="pill-btn" title="한 줄마다 따라 말할 시간 두기">🎤 따라 말하기</button>
+      <button id="btnPlayStop" class="icon-btn" aria-label="연속 재생 닫기">✕</button>
+    </div>
+  </div>
 
   <nav class="bottom-nav" aria-label="메인 메뉴">
     <button class="nav-btn active" data-tab="recent">

@@ -2,7 +2,10 @@
   const LS_THEME = "dos2_theme";
   const LS_FONT = "dos2_font_px";
   const LS_HIDE_KO = "dos2_hide_ko";
+  const LS_HIDE_EN = "dos2_hide_en";
   const LS_SPEED = "dos2_tts_speed";
+  const LS_REPEAT = "dos2_play_repeat";
+  const LS_GAP = "dos2_play_gap";
   const LS_SAVED = "dos2_saved_lines_v1";
   const LS_DONE = "dos2_done_cards_v1";
 
@@ -11,6 +14,10 @@
     tab: "recent",
     search: "",
     hideKo: localStorage.getItem(LS_HIDE_KO) !== "false", // default true: tap to reveal KO!
+    hideEn: localStorage.getItem(LS_HIDE_EN) === "true", // listening mode: tap to reveal EN
+    playRepeat: parseInt(localStorage.getItem(LS_REPEAT) || "1", 10),
+    playGap: localStorage.getItem(LS_GAP) === "true", // pause after each line for shadowing
+    audioKeys: new Set(), // lineKey values that have a clip in docs/audio/
     theme: localStorage.getItem(LS_THEME) || "dark",
     fontSize: parseInt(localStorage.getItem(LS_FONT) || "16", 10),
     ttsSpeed: parseFloat(localStorage.getItem(LS_SPEED) || "1.0"),
@@ -30,6 +37,15 @@
     btnClearSearch: document.getElementById("btnClearSearch"),
     subControls: document.getElementById("subControls"),
     btnKoToggle: document.getElementById("btnKoToggle"),
+    btnEnToggle: document.getElementById("btnEnToggle"),
+    player: document.getElementById("player"),
+    playerInfo: document.getElementById("playerInfo"),
+    btnPlayPrev: document.getElementById("btnPlayPrev"),
+    btnPlayToggle: document.getElementById("btnPlayToggle"),
+    btnPlayNext: document.getElementById("btnPlayNext"),
+    btnPlayRepeat: document.getElementById("btnPlayRepeat"),
+    btnPlayGap: document.getElementById("btnPlayGap"),
+    btnPlayStop: document.getElementById("btnPlayStop"),
     btnSpeed: document.getElementById("btnSpeed"),
     btnFontDown: document.getElementById("btnFontDown"),
     btnFontUp: document.getElementById("btnFontUp"),
@@ -79,34 +95,162 @@
     document.body.classList.toggle("hide-ko", state.hideKo);
     els.btnKoToggle.textContent = state.hideKo ? "한글 숨김" : "한글 표시";
     els.btnKoToggle.classList.toggle("active", state.hideKo);
+    document.body.classList.toggle("hide-en", state.hideEn);
+    els.btnEnToggle.textContent = state.hideEn ? "영어 숨김" : "영어 표시";
+    els.btnEnToggle.classList.toggle("active", state.hideEn);
+    els.btnPlayRepeat.textContent = `${state.playRepeat}회`;
+    els.btnPlayRepeat.classList.toggle("active", state.playRepeat > 1);
+    els.btnPlayGap.classList.toggle("active", state.playGap);
     els.btnTheme.textContent = state.theme === "dark" ? "☀️" : "🌙";
     els.btnSpeed.textContent = `${state.ttsSpeed.toFixed(1)}x`;
   }
 
-  // Speech Synthesis (English TTS)
-  function speakEnglish(text, btnEl) {
+  // ---------------- 영어 음성 (AI 음성 파일 우선, 없으면 브라우저 음성) ----------------
+  const audio = new Audio(); // one shared element: iOS only unlocks the element that was tapped
+  let speakToken = 0;
+
+  function pickVoice() {
+    const voices = window.speechSynthesis.getVoices().filter((v) => /^en[-_]/i.test(v.lang));
+    const score = (v) =>
+      (/natural|premium|enhanced|neural|siri/i.test(v.name) ? 4 : 0) +
+      (/google/i.test(v.name) ? 2 : 0) +
+      (/^en[-_]GB/i.test(v.lang) ? 1 : 0);
+    return voices.sort((x, y) => score(y) - score(x))[0];
+  }
+
+  function stopSpeech() {
+    speakToken++;
+    audio.onended = audio.onerror = null;
+    audio.pause();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    document.querySelectorAll(".mini-btn.speaking").forEach((b) => b.classList.remove("speaking"));
+  }
+
+  function speakWithBrowser(text, finish) {
     if (!("speechSynthesis" in window)) {
       showToast("이 브라우저는 음성 읽기를 지원하지 않습니다.");
-      return;
+      return finish(false);
     }
     const clean = text.replace(/\*+/g, "").replace(/\[[^\]]+\]/g, "").trim();
-    window.speechSynthesis.cancel();
-    document.querySelectorAll(".mini-btn.speaking").forEach((b) => b.classList.remove("speaking"));
+    if (!clean) return finish(true);
     const utter = new SpeechSynthesisUtterance(clean);
-    utter.lang = "en-GB";
+    const voice = pickVoice();
+    utter.lang = voice ? voice.lang : "en-GB";
     utter.rate = state.ttsSpeed;
-    const voices = window.speechSynthesis.getVoices();
-    const enVoice =
-      voices.find((v) => v.lang === "en-GB") ||
-      voices.find((v) => v.lang.startsWith("en-US")) ||
-      voices.find((v) => v.lang.startsWith("en"));
-    if (enVoice) utter.voice = enVoice;
-    if (btnEl) {
-      btnEl.classList.add("speaking");
-      utter.onend = () => btnEl.classList.remove("speaking");
-      utter.onerror = () => btnEl.classList.remove("speaking");
-    }
+    if (voice) utter.voice = voice;
+    utter.onend = () => finish(true);
+    utter.onerror = () => finish(false);
+    speakWithBrowser._utter = utter; // keep a reference or Chrome may drop onend
     window.speechSynthesis.speak(utter);
+  }
+
+  // onDone(ok) is called once when the line ends, and never if another line interrupts it.
+  function speakEnglish(text, btnEl, onDone) {
+    stopSpeech();
+    const token = speakToken;
+    if (btnEl) btnEl.classList.add("speaking");
+    const finish = (ok) => {
+      if (token !== speakToken) return;
+      speakToken++;
+      if (btnEl) btnEl.classList.remove("speaking");
+      if (onDone) onDone(ok);
+    };
+    const key = lineKey(text);
+    if (!state.audioKeys.has(key)) return speakWithBrowser(text, finish);
+    let fellBack = false;
+    const fallback = () => {
+      if (fellBack || token !== speakToken) return;
+      fellBack = true;
+      audio.onended = audio.onerror = null;
+      speakWithBrowser(text, finish);
+    };
+    audio.onended = () => finish(true);
+    audio.onerror = fallback;
+    audio.src = `audio/${key}.mp3`;
+    audio.defaultPlaybackRate = audio.playbackRate = state.ttsSpeed;
+    audio.play().catch(fallback);
+  }
+
+  // ---------------- 대화 연속 재생 ----------------
+  const player = { lines: [], idx: 0, rep: 0, playing: false, timer: null, title: "" };
+
+  function startPlayer(cardEl) {
+    const lines = [...cardEl.querySelectorAll(".line-item")].filter(
+      (el) => !/^Attitude\s*\[/.test(el.querySelector(".btn-tts").dataset.en)
+    );
+    if (!lines.length) return;
+    stopPlayer();
+    cardEl.querySelector(".card-body").classList.remove("hidden");
+    Object.assign(player, { lines, idx: 0, rep: 0, playing: true, title: cardEl.querySelector(".card-title").textContent });
+    document.body.classList.add("player-open");
+    els.player.classList.remove("hidden");
+    playCurrent();
+  }
+
+  function stopPlayer() {
+    clearTimeout(player.timer);
+    if (player.lines.length) stopSpeech();
+    player.lines.forEach((el) => el.classList.remove("is-playing"));
+    Object.assign(player, { lines: [], idx: 0, rep: 0, playing: false });
+    document.body.classList.remove("player-open");
+    els.player.classList.add("hidden");
+  }
+
+  function renderPlayer(waiting) {
+    els.btnPlayToggle.textContent = player.playing ? "⏸" : "▶";
+    els.btnPlayToggle.setAttribute("aria-label", player.playing ? "일시정지" : "재생");
+    const rep = state.playRepeat > 1 ? ` · ${player.rep + 1}/${state.playRepeat}회` : "";
+    els.playerInfo.textContent = waiting
+      ? "🎤 따라 말해보세요"
+      : `${player.idx + 1}/${player.lines.length}${rep} · ${player.title}`;
+  }
+
+  function playCurrent() {
+    clearTimeout(player.timer);
+    const el = player.lines[player.idx];
+    if (!el || !el.isConnected) return stopPlayer(); // list was re-rendered (filter, area change)
+    player.lines.forEach((x) => x.classList.toggle("is-playing", x === el));
+    if (player.rep === 0) el.scrollIntoView({ block: "center", behavior: "smooth" });
+    renderPlayer(false);
+    const btn = el.querySelector(".btn-tts");
+    const started = Date.now();
+    speakEnglish(btn.dataset.en, btn, (ok) => {
+      if (!ok) {
+        player.playing = false;
+        showToast("재생이 멈췄습니다. ▶를 눌러 이어가세요.");
+        return renderPlayer(false);
+      }
+      // Shadowing gap is a bit longer than the line itself.
+      const wait = state.playGap ? (Date.now() - started) * 1.2 + 800 : 350;
+      if (state.playGap) renderPlayer(true);
+      player.timer = setTimeout(() => {
+        player.rep++;
+        if (player.rep >= state.playRepeat) {
+          player.rep = 0;
+          player.idx++;
+        }
+        if (player.idx >= player.lines.length) {
+          stopPlayer();
+          return showToast("대화 재생을 마쳤습니다.");
+        }
+        playCurrent();
+      }, wait);
+    });
+  }
+
+  function movePlayer(step) {
+    if (!player.lines.length) return;
+    player.idx = Math.min(player.lines.length - 1, Math.max(0, player.idx + step));
+    player.rep = 0;
+    player.playing = true;
+    playCurrent();
+  }
+
+  function pausePlayer() {
+    clearTimeout(player.timer);
+    stopSpeech();
+    player.playing = false;
+    renderPlayer(false);
   }
 
   async function fetchJson(url) {
@@ -219,6 +363,7 @@
           </div>
         </div>
         <div class="en-text">${formatInline(en)}</div>
+        <div class="en-hint">터치하면 영어 보기</div>
         ${ko ? `<div class="ko-text">${formatInline(ko)}</div><div class="ko-hint">터치하면 한글 번역 보기</div>` : ""}
       </div>
     `;
@@ -234,6 +379,7 @@
             ${meta ? `<div class="card-meta">${esc(meta)}</div>` : ""}
           </div>
           <div class="card-tools">
+            <button class="done-btn play-all-btn" title="대화 전체 이어서 듣기">▶ 연속</button>
             ${gptCopy ? `<button class="done-btn gpt-copy-btn" data-gpt-id="${esc(cardId)}" title="GPT 음성 공부용으로 대화 전체 복사">📋 GPT용</button>` : ""}
             <button class="done-btn ${done ? "active" : ""}" data-done-id="${esc(cardId)}">${done ? "✓ 완료" : "읽음"}</button>
           </div>
@@ -629,6 +775,7 @@
   }
 
   async function renderCurrentTab() {
+    stopPlayer(); // the lines being played are about to be re-rendered
     try {
       if (state.tab === "recent") await renderRecent();
       else if (state.tab === "changes") await renderChanges();
@@ -646,6 +793,7 @@
     const ttsBtn = e.target.closest(".btn-tts");
     if (ttsBtn) {
       e.stopPropagation();
+      if (player.lines.length) stopPlayer();
       speakEnglish(ttsBtn.dataset.en, ttsBtn);
       return;
     }
@@ -661,6 +809,13 @@
         starBtn.dataset.source,
         starBtn
       );
+      return;
+    }
+
+    const playBtn = e.target.closest(".play-all-btn");
+    if (playBtn) {
+      e.stopPropagation();
+      startPlayer(playBtn.closest(".card"));
       return;
     }
 
@@ -687,9 +842,14 @@
     }
 
     const line = e.target.closest(".line-item");
-    if (line && state.hideKo) {
-      line.classList.toggle("revealed");
-    }
+    if (!line) return;
+    // Hidden parts open one tap at a time (English, then Korean); the next tap hides them again.
+    const steps = [];
+    if (state.hideEn) steps.push("revealed-en");
+    if (state.hideKo && line.querySelector(".ko-text")) steps.push("revealed");
+    const nextStep = steps.find((c) => !line.classList.contains(c));
+    if (nextStep) line.classList.add(nextStep);
+    else line.classList.remove(...steps);
   });
 
   // Topbar controls
@@ -700,11 +860,36 @@
     applyPrefs();
   };
 
+  els.btnEnToggle.onclick = () => {
+    state.hideEn = !state.hideEn;
+    localStorage.setItem(LS_HIDE_EN, String(state.hideEn));
+    document.querySelectorAll(".line-item.revealed-en").forEach((el) => el.classList.remove("revealed-en"));
+    applyPrefs();
+  };
+
+  // Player bar
+  els.btnPlayPrev.onclick = () => movePlayer(-1);
+  els.btnPlayNext.onclick = () => movePlayer(1);
+  els.btnPlayStop.onclick = stopPlayer;
+  els.btnPlayToggle.onclick = () => (player.playing ? pausePlayer() : movePlayer(0));
+  els.btnPlayRepeat.onclick = () => {
+    state.playRepeat = (state.playRepeat % 3) + 1;
+    localStorage.setItem(LS_REPEAT, String(state.playRepeat));
+    applyPrefs();
+  };
+  els.btnPlayGap.onclick = () => {
+    state.playGap = !state.playGap;
+    localStorage.setItem(LS_GAP, String(state.playGap));
+    applyPrefs();
+    showToast(state.playGap ? "한 줄마다 따라 말할 시간을 둡니다." : "쉬지 않고 이어서 재생합니다.");
+  };
+
   els.btnSpeed.onclick = () => {
     const speeds = [0.8, 0.9, 1.0, 1.15];
     const next = speeds[(speeds.indexOf(state.ttsSpeed) + 1) % speeds.length];
     state.ttsSpeed = next;
     localStorage.setItem(LS_SPEED, String(next));
+    audio.playbackRate = next;
     applyPrefs();
     showToast(`영어 읽기 속도: ${next.toFixed(2).replace(/\.00$/, ".0")}x`);
   };
@@ -759,6 +944,7 @@
     try {
       state.meta = await fetchJson("data/meta.json");
       els.saveBadge.textContent = `${state.meta.save_name} · ${state.meta.playtime_str || state.meta.synced_at}`;
+      state.audioKeys = new Set(await fetchJson("data/audio.json").catch(() => []));
       await renderCurrentTab();
     } catch (err) {
       els.main.innerHTML = `<div class="empty-box">초기화 오류: ${esc(err.message)}</div>`;

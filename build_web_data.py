@@ -200,6 +200,14 @@ def build_web_data(
         json.dumps(meta, ensure_ascii=False, indent=2),
         encoding="utf-8",
     )
+
+    # 7. Natural voice clips for new lines (optional; the reader falls back to browser TTS)
+    try:
+        from generate_audio import generate_audio
+
+        generate_audio(docs_dir)
+    except Exception as exc:
+        print(f"[Audio] 음성 생성을 건너뜁니다: {exc}")
     return meta
 
 

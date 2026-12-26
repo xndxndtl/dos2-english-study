@@ -490,3 +490,76 @@ body.hide-ko .line-item:not(.revealed) .ko-hint {
   z-index: 60;
   white-space: nowrap;
 }
+
+/* Listening mode: hide English until tapped */
+.en-text { transition: filter 0.15s ease, opacity 0.15s ease; }
+
+body.hide-en .line-item:not(.revealed-en) .en-text {
+  filter: blur(7px);
+  opacity: 0.45;
+  user-select: none;
+}
+
+.en-hint {
+  display: none;
+  margin-top: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+body.hide-en .line-item:not(.revealed-en) .en-hint { display: block; }
+body.hide-en.hide-ko .line-item:not(.revealed-en) .ko-hint { display: none; }
+
+/* Continuous player */
+.line-item.is-playing {
+  background: var(--accent-soft);
+  border-radius: 8px;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.player {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 57px);
+  z-index: 39;
+  background: var(--bg-elev);
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+}
+
+.player-info {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.player-btns {
+  display: flex;
+  justify-content: center;
+  gap: 6px;
+}
+
+.player-btns button { min-height: 36px; white-space: nowrap; }
+.topbar-actions .pill-btn { white-space: nowrap; }
+
+body.player-open .main-content {
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 180px);
+}
+
+body.player-open .toast {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 160px);
+}
+
+/* Phones: controls get their own row so they never overlap the titles */
+@media (max-width: 520px) {
+  .topbar-row { flex-wrap: wrap; }
+  .brand { flex: 1 0 100%; flex-direction: row; align-items: baseline; gap: 8px; }
+  .topbar-actions { flex: 1; justify-content: space-between; }
+  .card-header { flex-wrap: wrap; }
+  .card-title-wrap { flex: 1 0 100%; }
+}
