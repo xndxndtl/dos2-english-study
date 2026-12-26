@@ -3,7 +3,7 @@
 Generates natural English voice clips (docs/audio/*.mp3) for the web reader with
 Kokoro, a free neural TTS model that runs locally (no API key).
 
-Covers recent dialogs, newly synced dialogs and cutscenes. Lines without a clip fall
+Covers recent dialogs, newly synced dialogs, cutscenes and the quest journal. Lines without a clip fall
 back to the browser voice. Existing clips are reused, so only new lines are generated.
 
 Setup (once):  pip3 install kokoro-onnx soundfile
@@ -100,6 +100,9 @@ def collect_lines(docs: Path) -> dict[str, tuple[str, str]]:
     for cs in load("cutscenes.json", []):
         for ln in cs.get("lines", []):
             add(ln["en"], "Cutscene")
+    for q in load("quests.json", []):
+        for e in q.get("entries", []):
+            add(e["en"], "Narrator")
     return jobs
 
 
