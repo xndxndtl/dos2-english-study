@@ -118,6 +118,48 @@
     return data;
   }
 
+  // ---------------- GPT 음성 공부용 복사 ----------------
+  const GPT_PROMPT = `아래는 게임 Divinity: Original Sin 2의 대화 대본이야. 나와 영어 음성 공부를 하자.
+
+규칙:
+1. 영어 대사를 위에서부터 한 줄씩, 적힌 그대로 읽어. 바꾸거나 요약하거나 건너뛰지 마.
+2. 화자 이름은 짧게 말하고, 화자에 맞는 말투로 읽어.
+3. 한 줄 읽을 때마다 멈추고 기다려. 내가 따라 말하면 발음과 어색한 점을 한국어로 짧게 짚어줘.
+4. "next"라고 하면 다음 줄, "again"이라고 하면 같은 줄을 천천히 다시 읽어.
+5. "뜻"이라고 하면 의미와 핵심 표현을 한국어로 설명해줘.
+6. (뜻: ...)은 참고용 번역이니 내가 물어볼 때만 말해.
+
+준비되면 1번 줄부터 시작해.`;
+
+  function cleanForGpt(str) {
+    return String(str || "")
+      .replace(/\*+/g, "")
+      .replace(/\[[^\]]+\]/g, "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }
+
+  function buildGptText(dl) {
+    const lines = (dl.lines || [])
+      .filter((ln) => !/^Attitude\s*\[/.test(ln.en || "")) // 우호도 시스템 메시지 제외
+      .map((ln) => ({ speaker: ln.speaker_en, en: cleanForGpt(ln.en), ko: cleanForGpt(ln.ko) }))
+      .filter((ln) => ln.en)
+      .map((ln, i) => `${i + 1}. ${ln.speaker}: ${ln.en}${ln.ko ? `\n   (뜻: ${ln.ko})` : ""}`);
+    return `${GPT_PROMPT}\n\n[대화: ${dl.speaker_en} / ${dl.level_en}]\n\n${lines.join("\n")}`;
+  }
+
+  async function copyForGpt(cardId) {
+    const data = state.cache["data/recent.json"] || [];
+    const dl = data.find((x) => `recent_${x.dialog_id}_${x.timestamp}` === cardId);
+    if (!dl) return showToast("대화를 찾지 못했습니다.");
+    try {
+      await navigator.clipboard.writeText(buildGptText(dl));
+      showToast("복사했습니다. ChatGPT에 붙여넣으세요.");
+    } catch {
+      showToast("복사에 실패했습니다.");
+    }
+  }
+
   function lineKey(en) {
     let h = 2166136261;
     for (let i = 0; i < en.length; i++) {
@@ -182,7 +224,7 @@
     `;
   }
 
-  function renderCard({ cardId, title, meta, bodyHtml, openByDefault = true }) {
+  function renderCard({ cardId, title, meta, bodyHtml, openByDefault = true, gptCopy = false }) {
     const done = !!state.doneCards[cardId];
     return `
       <section class="card ${done ? "is-done" : ""}" data-card-id="${esc(cardId)}">
@@ -192,6 +234,7 @@
             ${meta ? `<div class="card-meta">${esc(meta)}</div>` : ""}
           </div>
           <div class="card-tools">
+            ${gptCopy ? `<button class="done-btn gpt-copy-btn" data-gpt-id="${esc(cardId)}" title="GPT 음성 공부용으로 대화 전체 복사">📋 GPT용</button>` : ""}
             <button class="done-btn ${done ? "active" : ""}" data-done-id="${esc(cardId)}">${done ? "✓ 완료" : "읽음"}</button>
           </div>
         </div>
@@ -246,6 +289,7 @@
         meta: `${lvl} · ${fmtTime(dl.timestamp)} · ${lines.length}줄`,
         bodyHtml,
         openByDefault: idx < 5 || !!q,
+        gptCopy: true,
       });
     });
     if (!count) html += `<div class="empty-box">검색 결과가 없습니다.</div>`;
@@ -617,6 +661,13 @@
         starBtn.dataset.source,
         starBtn
       );
+      return;
+    }
+
+    const gptBtn = e.target.closest(".gpt-copy-btn");
+    if (gptBtn) {
+      e.stopPropagation();
+      copyForGpt(gptBtn.dataset.gptId);
       return;
     }
 
