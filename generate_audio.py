@@ -40,6 +40,11 @@ VOICES = {
     "Betty": "bf_lily",
     "Bridgekeeper Mari Pruitt": "bf_alice",
     "Rory": "am_puck",
+    "Trader Bree": "bf_isabella",
+    "Magister Bela": "af_kore",
+    "Zanisima the Scientist": "bf_alice",
+    "Mary-Laine": "bf_lily",
+    "Alva Vinter": "bf_alice",
     "Cutscene": "bm_george",
 }
 FALLBACK_VOICES = ["bm_fable", "bm_daniel", "bm_lewis", "am_michael"]

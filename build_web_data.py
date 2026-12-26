@@ -29,6 +29,15 @@ from extract_dos2_scripts import (
 DEFAULT_DOCS = str(Path(__file__).resolve().parent / "docs")
 
 
+RECENT_LIMIT = 60  # the game save itself only keeps the latest 25
+
+
+def merge_recent(new: list[dict], old: list[dict], limit: int = RECENT_LIMIT) -> list[dict]:
+    """Add the save's dialogs to those already published; newest first, `limit` at most."""
+    merged = {(d["dialog_id"], d["timestamp"]): d for d in [*old, *new]}
+    return sorted(merged.values(), key=lambda d: d["timestamp"], reverse=True)[:limit]
+
+
 def _slugify_area(title: str) -> str:
     m = re.search(r"\(([A-Za-z0-9_]+)\)", title)
     if m:
@@ -58,8 +67,11 @@ def build_web_data(
     if (json_dir / "recent_dialog_logs.json").exists():
         recent = json.loads((json_dir / "recent_dialog_logs.json").read_text(encoding="utf-8"))
     # Reverse chronological for mobile reading (newest conversation first!)
-    recent_newest_first = list(reversed(recent))
-    (data_out / "recent.json").write_text(
+    # The save drops older dialogs, so keep them from the previously published file.
+    recent_path = data_out / "recent.json"
+    published = json.loads(recent_path.read_text(encoding="utf-8")) if recent_path.exists() else []
+    recent_newest_first = merge_recent(recent, published)
+    recent_path.write_text(
         json.dumps(recent_newest_first, ensure_ascii=False, separators=(",", ":")),
         encoding="utf-8",
     )
@@ -186,7 +198,7 @@ def build_web_data(
         "playtime_str": fmt_gametime(playtime_sec) if playtime_sec else "",
         "visited_levels": sync_state.get("visited_levels", []),
         "counts": {
-            "recent_dialogs": len(recent),
+            "recent_dialogs": len(recent_newest_first),
             "quests": len(quests),
             "triggered_dialogs": len(triggered),
             "triggered_lines": sum(a["lines"] for a in areas_manifest),
