@@ -62,7 +62,11 @@ def line_key(en: str) -> str:
 def clean(en: str) -> str:
     text = re.sub(r"\[[^\]]+\]", "", en.replace("*", ""))
     # Drawn-out or glued words are misread, so normalise: "dreeeam" -> "dream", "NeedFood" -> "Need Food"
-    text = re.sub(r"([A-Za-z])\1{2,}", lambda m: m[1] * (2 if m[1] in "oO" else 1), text)
+    # ("ee"/"oo" stay double: "feeeet" -> "feet", "smoooth" -> "smooth")
+    text = re.sub(r"([A-Za-z])\1{2,}(?=([a-z]?))",
+                  lambda m: m[1] * (2 if m[1] in "oO" or (m[1] in "eE" and m[2] not in tuple("aiou")) else 1), text)
+    text = re.sub(r"\b(s|l)oo(ve)?\b", r"\1o\2", text)  # "soo" -> "so", "loove" -> "love"
+    text = re.sub(r"\brr(?=[a-z])", "r", text)
     text = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", text)
     return re.sub(r"\s+", " ", text).strip()
 
