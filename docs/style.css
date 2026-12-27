@@ -563,3 +563,17 @@ body.player-open .toast {
   .card-header { flex-wrap: wrap; }
   .card-title-wrap { flex: 1 0 100%; }
 }
+
+/* Dialog length filter + folded cards */
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 0 100%; }
+
+#subControls [data-min-lines] { min-height: 34px; padding: 4px 12px; }
+
+.card-title::before {
+  content: "▾";
+  display: inline-block;
+  width: 1.1em;
+  color: var(--text-muted);
+}
+
+.card:has(> .card-body.hidden) .card-title::before { content: "▸"; }

@@ -6,6 +6,7 @@
   const LS_SPEED = "dos2_tts_speed";
   const LS_REPEAT = "dos2_play_repeat";
   const LS_GAP = "dos2_play_gap";
+  const LS_MIN_LINES = "dos2_min_lines";
   const LS_SAVED = "dos2_saved_lines_v1";
   const LS_DONE = "dos2_done_cards_v1";
 
@@ -15,6 +16,7 @@
     search: "",
     hideKo: localStorage.getItem(LS_HIDE_KO) !== "false", // default true: tap to reveal KO!
     hideEn: localStorage.getItem(LS_HIDE_EN) === "true", // listening mode: tap to reveal EN
+    minLines: parseInt(localStorage.getItem(LS_MIN_LINES) || "0", 10), // hide dialogs shorter than this
     playRepeat: parseInt(localStorage.getItem(LS_REPEAT) || "1", 10),
     playGap: localStorage.getItem(LS_GAP) === "true", // pause after each line for shadowing
     audioKeys: new Set(), // lineKey values that have a clip in docs/audio/
@@ -369,7 +371,36 @@
     `;
   }
 
-  function renderCard({ cardId, title, meta, bodyHtml, openByDefault = true, gptCopy = false }) {
+  // ---------------- 대화 길이 필터 ----------------
+  const MIN_LINE_STEPS = [0, 5, 10, 15];
+
+  // Length of the whole dialog, without "Attitude [1]" system messages.
+  function dialogLength(lines) {
+    return (lines || []).filter((ln) => !/^Attitude\s*\[/.test(ln.en || "")).length;
+  }
+
+  function lengthChipsHtml(lengths) {
+    return MIN_LINE_STEPS.map((min) => {
+      const n = lengths.filter((len) => len >= min).length;
+      const on = state.minLines === min;
+      return `<button class="chip ${on ? "active" : ""}" data-min-lines="${min}" aria-pressed="${on}">${min ? `${min}줄+` : "전체"} ${n}</button>`;
+    }).join("");
+  }
+
+  function bindLengthChips(rerender) {
+    els.subControls.querySelectorAll("[data-min-lines]").forEach((btn) => {
+      btn.onclick = () => {
+        state.minLines = parseInt(btn.dataset.minLines, 10);
+        localStorage.setItem(LS_MIN_LINES, String(state.minLines));
+        state.areaLimit = 25;
+        stopPlayer();
+        rerender();
+        window.scrollTo({ top: 0, behavior: "instant" });
+      };
+    });
+  }
+
+  function renderCard({ cardId, title, meta, bodyHtml, openByDefault = false, gptCopy = false }) {
     const done = !!state.doneCards[cardId];
     return `
       <section class="card ${done ? "is-done" : ""}" data-card-id="${esc(cardId)}">
@@ -400,16 +431,19 @@
   // ---------------- TAB RENDERERS ----------------
 
   async function renderRecent() {
-    els.subControls.classList.add("hidden");
     const data = await fetchJson("data/recent.json");
+    els.subControls.classList.remove("hidden");
+    els.subControls.innerHTML = lengthChipsHtml(data.map((dl) => dialogLength(dl.lines)));
+    bindLengthChips(renderRecent);
     const q = state.search.trim();
     let html = `
       <div class="summary-banner">
-        <strong>최근 대화 ${data.length}건</strong> (최신순) · 문장을 터치하면 한글 번역이 열리고, <strong>🔊</strong> 버튼으로 영어 발음을 들을 수 있습니다.
+        <strong>최근 대화 ${data.length}건</strong> (최신순) · 제목을 터치하면 대화가 펼쳐집니다. 위 버튼으로 긴 대화만 골라볼 수 있습니다.
       </div>
     `;
     let count = 0;
-    data.forEach((dl, idx) => {
+    data.forEach((dl) => {
+      if (dialogLength(dl.lines) < state.minLines) return;
       const sp = dl.speaker_ko && dl.speaker_ko !== dl.speaker_en ? `${dl.speaker_en} (${dl.speaker_ko})` : dl.speaker_en;
       const lvl = dl.level_ko ? `${dl.level_en} (${dl.level_ko})` : dl.level_en;
       const lines = (dl.lines || []).filter((ln) =>
@@ -434,17 +468,23 @@
         title: `${sp}`,
         meta: `${lvl} · ${fmtTime(dl.timestamp)} · ${lines.length}줄`,
         bodyHtml,
-        openByDefault: idx < 5 || !!q,
+        openByDefault: !!q, // cards start folded; search results open to show the match
         gptCopy: true,
       });
     });
-    if (!count) html += `<div class="empty-box">검색 결과가 없습니다.</div>`;
+    if (!count) html += `<div class="empty-box">조건에 맞는 대화가 없습니다.</div>`;
     els.main.innerHTML = html;
   }
 
   async function renderChanges() {
-    els.subControls.classList.add("hidden");
     const ch = await fetchJson("data/changes.json");
+    const lengths = [
+      ...(ch.recent_dialogs || []).map((dl) => dialogLength(dl.lines)),
+      ...(ch.triggered_dialogs || []).map((d) => dialogLength(d.entries)),
+    ];
+    els.subControls.classList.toggle("hidden", !lengths.length);
+    els.subControls.innerHTML = lengthChipsHtml(lengths);
+    bindLengthChips(renderChanges);
     const q = state.search.trim();
     const nRec = (ch.recent_dialogs || []).length;
     const nQ = (ch.quest_updates || []).reduce((acc, x) => acc + (x.added || []).length, 0);
@@ -467,6 +507,7 @@
 
     if (nRec) {
       ch.recent_dialogs.forEach((dl) => {
+        if (dialogLength(dl.lines) < state.minLines) return;
         const sp = dl.speaker_ko && dl.speaker_ko !== dl.speaker_en ? `${dl.speaker_en} (${dl.speaker_ko})` : dl.speaker_en;
         const lines = (dl.lines || []).filter((ln) => matchesQuery(q, sp, ln.speaker_en, ln.en, ln.ko));
         if (!lines.length) return;
@@ -481,7 +522,7 @@
           title: `💬 [신규 대화] ${sp}`,
           meta: `${fmtTime(dl.timestamp)} · ${lines.length}줄`,
           bodyHtml,
-          openByDefault: true,
+          openByDefault: !!q,
         });
       });
     }
@@ -499,13 +540,14 @@
           title: `📜 [신규 퀘스트] ${t}`,
           meta: `${added.length}개 저널 업데이트`,
           bodyHtml,
-          openByDefault: true,
+          openByDefault: !!q,
         });
       });
     }
 
     if (nDlg) {
       ch.triggered_dialogs.forEach((d) => {
+        if (dialogLength(d.entries) < state.minLines) return;
         const entries = (d.entries || []).filter((e) => matchesQuery(q, d.title, d.stem, e.s, e.en, e.ko));
         if (!entries.length) return;
         const bodyHtml = entries
@@ -526,7 +568,7 @@
           title: `🗺️ [신규 대본] ${d.title}`,
           meta: `${d.stem} · ${entries.length}줄`,
           bodyHtml,
-          openByDefault: false,
+          openByDefault: !!q,
         });
       });
     }
@@ -573,7 +615,7 @@
         title,
         meta: `${status} · ${cat} · ${entries.length}개 기록`,
         bodyHtml,
-        openByDefault: !item.closed || !!q,
+        openByDefault: !!q,
       });
     });
     if (!count) html += `<div class="empty-box">조건에 맞는 퀘스트가 없습니다.</div>`;
@@ -623,6 +665,7 @@
         ${areas.map((a) => `<option value="${esc(a.id)}" ${a.id === areaMeta.id ? "selected" : ""}>${esc(a.title)} (${a.dialogs})</option>`).join("")}
       </select>
       <button class="chip ${state.onlyHitLines ? "active" : ""}" id="btnOnlyHit">★ 트리거 대사만</button>
+      <div class="chip-row" id="areaLengthChips"></div>
     `;
     document.getElementById("btnBackAreas").onclick = () => {
       state.selectedAreaId = null;
@@ -641,10 +684,15 @@
 
     els.main.innerHTML = `<div class="loading-box">${esc(areaMeta.title)} 대사를 불러오는 중...</div>`;
     const areaData = await fetchJson(areaMeta.file);
+    const lengthChips = document.getElementById("areaLengthChips");
+    if (!lengthChips) return; // left this area while it was loading
+    lengthChips.innerHTML = lengthChipsHtml(areaData.dialogs.map((d) => dialogLength(d.entries)));
+    bindLengthChips(renderAreas);
     const q = state.search.trim();
 
     const matchedDlgs = [];
     for (const d of areaData.dialogs) {
+      if (dialogLength(d.entries) < state.minLines) continue;
       let entries = d.entries;
       if (state.onlyHitLines) {
         entries = entries.filter((e) => e.h);
@@ -666,7 +714,7 @@
     `;
 
     const slice = matchedDlgs.slice(0, state.areaLimit);
-    slice.forEach((d, idx) => {
+    slice.forEach((d) => {
       const bodyHtml = d.entries
         .map((e) =>
           renderLineHtml({
@@ -685,7 +733,7 @@
         title: d.title,
         meta: `${d.stem} · ${d.entries.length}줄 · 매칭 플래그 ${d.flags.length}개`,
         bodyHtml,
-        openByDefault: idx < 2 || !!q || state.onlyHitLines,
+        openByDefault: !!q,
       });
     });
 
@@ -724,7 +772,7 @@
         title: cs.title,
         meta: `${lines.length}줄`,
         bodyHtml,
-        openByDefault: idx < 2 || !!q,
+        openByDefault: !!q,
       });
     });
     if (!count) html += `<div class="empty-box">검색 결과가 없습니다.</div>`;
